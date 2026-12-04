@@ -880,6 +880,20 @@ def build_default_arg_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--batch_size", help="batch size", type=int, default=10)
     parser.add_argument(
+        "--batch_max_atoms",
+        help="Fill training batches up to this number of atoms instead of --batch_size "
+        "structures. Every structure is used once per epoch. Not available with --distributed.",
+        type=int,
+        default=None,
+    )
+    parser.add_argument(
+        "--batch_max_edges",
+        help="Fill training batches up to this number of edges; with --batch_max_atoms a batch "
+        "is closed by whichever is reached first. Not available with --distributed.",
+        type=int,
+        default=None,
+    )
+    parser.add_argument(
         "--valid_batch_size", help="Validation batch size", type=int, default=10
     )
     parser.add_argument(

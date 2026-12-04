@@ -722,16 +722,44 @@ def run(args) -> None:
             )
             valid_samplers[head] = valid_sampler
 
-    train_loader = torch_geometric.dataloader.DataLoader(
-        dataset=train_set,
-        batch_size=args.batch_size,
-        sampler=train_sampler,
-        shuffle=(train_sampler is None),
-        drop_last=(train_sampler is None and not args.lbfgs),
-        pin_memory=args.pin_memory,
-        num_workers=args.num_workers,
-        generator=torch.Generator().manual_seed(args.seed),
-    )
+    train_batch_sampler = None
+    if args.batch_max_atoms is not None or args.batch_max_edges is not None:
+        if args.distributed:
+            raise ValueError(
+                "--batch_max_atoms and --batch_max_edges are not available with --distributed"
+            )
+        num_atoms, num_edges = data.dataset_sizes(train_set, args.num_workers)
+        train_batch_sampler = data.BudgetBatchSampler(
+            num_atoms,
+            num_edges,
+            max_atoms=args.batch_max_atoms,
+            max_edges=args.batch_max_edges,
+            seed=args.seed,
+        )
+        logging.info(
+            f"Training batches of at most {args.batch_max_atoms} atoms and "
+            f"{args.batch_max_edges} edges: {len(train_batch_sampler)} batches "
+            f"for {len(train_set)} structures"
+        )
+
+    if train_batch_sampler is not None:
+        train_loader = torch_geometric.dataloader.DataLoader(
+            dataset=train_set,
+            batch_sampler=train_batch_sampler,
+            pin_memory=args.pin_memory,
+            num_workers=args.num_workers,
+        )
+    else:
+        train_loader = torch_geometric.dataloader.DataLoader(
+            dataset=train_set,
+            batch_size=args.batch_size,
+            sampler=train_sampler,
+            shuffle=(train_sampler is None),
+            drop_last=(train_sampler is None and not args.lbfgs),
+            pin_memory=args.pin_memory,
+            num_workers=args.num_workers,
+            generator=torch.Generator().manual_seed(args.seed),
+        )
 
     valid_loaders = {heads[i]: None for i in range(len(heads))}
     if not isinstance(valid_sets, dict):
@@ -779,12 +807,18 @@ def run(args) -> None:
 
     logging.info("===========OPTIMIZER INFORMATION===========")
     logging.info(f"Using {args.optimizer.upper()} as parameter optimizer")
-    logging.info(f"Batch size: {args.batch_size}")
+    if train_batch_sampler is None:
+        logging.info(f"Batch size: {args.batch_size}")
     if args.ema:
         logging.info(f"Using Exponential Moving Average with decay: {args.ema_decay}")
-    logging.info(
-        f"Number of gradient updates: {int(args.max_num_epochs*len(train_set)/args.batch_size)}"
-    )
+    if train_batch_sampler is None:
+        logging.info(
+            f"Number of gradient updates: {int(args.max_num_epochs*len(train_set)/args.batch_size)}"
+        )
+    else:
+        logging.info(
+            f"Number of gradient updates: about {args.max_num_epochs * len(train_batch_sampler)}"
+        )
     logging.info(f"Learning rate: {args.lr}, weight decay: {args.weight_decay}")
     logging.info(loss_fn)
 

@@ -1,4 +1,5 @@
 from .atomic_data import AtomicData
+from .budget_sampler import BudgetBatchSampler, dataset_sizes
 from .hdf5_dataset import HDF5Dataset, dataset_from_sharded_hdf5
 from .lmdb_dataset import LMDBDataset
 from .neighborhood import get_neighborhood
@@ -21,6 +22,8 @@ from .utils import (
 )
 
 __all__ = [
+    "BudgetBatchSampler",
+    "dataset_sizes",
     "get_neighborhood",
     "Configuration",
     "Configurations",
